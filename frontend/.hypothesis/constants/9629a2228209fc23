@@ -1,0 +1,4 @@
+# file: /Users/shreshthagrawal/Documents/TrustScoreAi/api/analyzer/risk_scorer.py
+# hypothesis_version: 6.151.9
+
+[0.0, 100.0, 400, 'HTTP status code', 'HTTPS scheme', 'TLS Certificate', 'http://']

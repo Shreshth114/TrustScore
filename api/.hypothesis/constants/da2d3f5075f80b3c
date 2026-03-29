@@ -1,0 +1,4 @@
+# file: /Users/shreshthagrawal/Documents/TrustScoreAi/api/routers/scans.py
+# hypothesis_version: 6.151.9
+
+[202, 400, 404, 409, 429, '/scans', '1.0.0', 'Report not found.', 'error_message', 'scan_id', 'scanned_at', 'status']

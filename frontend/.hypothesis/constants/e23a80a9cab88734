@@ -1,0 +1,4 @@
+# file: /Users/shreshthagrawal/Documents/TrustScoreAi/api/scanner/tls_checker.py
+# hypothesis_version: 6.151.9
+
+[443, '%b %d %H:%M:%S %Y %Z', 'https', 'notAfter']

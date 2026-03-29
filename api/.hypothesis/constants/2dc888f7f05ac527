@@ -1,0 +1,4 @@
+# file: /Users/shreshthagrawal/Documents/TrustScoreAi/api/analyzer/trust_scorer.py
+# hypothesis_version: 6.151.9
+
+[0.3, 0.4, 100, 'At Risk', 'Developing', 'Exemplary', 'Trusted']

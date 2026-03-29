@@ -1,0 +1,4 @@
+# file: /Users/shreshthagrawal/Documents/TrustScoreAi/api/routers/badges.py
+# hypothesis_version: 6.151.9
+
+[404, 409, '/badge/{badge_id}', '/verify/{badge_id}', '0 findings', 'GRC Trust Score', 'Report not found.', 'findings_summary', 'image/svg+xml', 'r', 'scan_date', 'scan_id', 'score_label', 'trust_score', 'url', 'utf-8']

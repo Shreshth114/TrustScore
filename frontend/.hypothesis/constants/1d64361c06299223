@@ -1,0 +1,4 @@
+# file: /Users/shreshthagrawal/Documents/TrustScoreAi/api/scanner/runner.py
+# hypothesis_version: 6.151.9
+
+[1000, 'User-Agent', 'has_cookie_consent', 'has_csp', 'has_hsts', 'has_referrer_policy', 'has_robots_txt', 'has_security_txt', 'has_tos_link', 'has_x_frame_options']

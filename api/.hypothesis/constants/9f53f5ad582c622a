@@ -1,0 +1,4 @@
+# file: /Users/shreshthagrawal/Documents/TrustScoreAi/api/models.py
+# hypothesis_version: 6.151.9
+
+['Analyzing', 'Completed', 'Critical', 'Failed', 'High', 'Low', 'Medium', 'Queued', 'Scanning']

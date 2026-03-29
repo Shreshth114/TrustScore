@@ -1,0 +1,4 @@
+# file: /Users/shreshthagrawal/Documents/TrustScoreAi/api/main.py
+# hypothesis_version: 6.151.9
+
+['*', '/health', '/static/badges', '1.0.0', 'badges', 'ok', 'startup', 'status']
