@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 from api.models import Report, ScanStatus, Severity
@@ -108,11 +108,10 @@ async def _run_scan_background(scan_id: str, url: str) -> None:
 @router.post("/scans", status_code=202)
 async def create_scan(
     body: ScanRequest,
-    background_tasks: BackgroundTasks,
     x_session_token: Optional[str] = Header(default=None),
 ):
-    """Submit a URL for scanning. Returns 202 with scan_id."""
-    # Rate limiting (in-memory per-process; acceptable for abuse prevention)
+    """Submit a URL for scanning. Runs the scan synchronously and returns scan_id."""
+    # Rate limiting
     if x_session_token:
         count = state.session_counts.get(x_session_token, 0)
         if count >= 10:
@@ -130,20 +129,20 @@ async def create_scan(
     # Normalize URL
     normalized = normalize_url(body.url)
 
-    # Check for a recent completed scan of the same URL (24h cache via SQLite)
+    # Return cached result if a completed scan exists for this URL
     cached = db.get_scan_by_url(normalized)
     if cached:
         return {"scan_id": cached["scan_id"], "status": "Completed"}
 
-    # Create new scan job in SQLite
+    # Create scan job and run it immediately (synchronous — no background task)
     scan_id = str(uuid.uuid4())
     db.insert_scan(scan_id, normalized)
     print(f"[scan:{scan_id}] Created for {normalized}", flush=True)
     logger.info("Created scan %s for %s", scan_id, normalized)
 
-    background_tasks.add_task(_run_scan_background, scan_id, normalized)
+    await _run_scan_background(scan_id, normalized)
 
-    return {"scan_id": scan_id, "status": "Queued"}
+    return {"scan_id": scan_id, "status": "Completed"}
 
 
 @router.get("/scans/{scan_id}/status")
