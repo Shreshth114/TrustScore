@@ -13,12 +13,13 @@ from api.badge.generator import (
     build_embed_html,
     save_badge,
 )
-from api.routers.scans import _scan_jobs, _reports, PLATFORM_VERSION
+from api.routers.scans import PLATFORM_VERSION
+from api import state
 
 router = APIRouter()
 
-# Module-level badge store
-_badges: dict[str, Badge] = {}
+# Module-level badge store (also moved to state for consistency)
+_badges: dict[str, Badge] = state.__dict__.setdefault('_badges', {})
 
 _BASE_URL = "https://platform.example.com"
 
@@ -26,7 +27,7 @@ _BASE_URL = "https://platform.example.com"
 @router.post("/scans/{scan_id}/badge")
 async def create_badge(scan_id: str):
     """Generate (or update) a badge for a completed scan. Returns Badge as dict."""
-    job = _scan_jobs.get(scan_id)
+    job = state.scan_jobs.get(scan_id)
     if job is None:
         raise HTTPException(status_code=404, detail=f"Scan job '{scan_id}' not found.")
 
@@ -37,7 +38,7 @@ async def create_badge(scan_id: str):
             detail=f"Badge can only be generated for completed scans. Current status: {job.status}",
         )
 
-    report = _reports.get(job.report_id) if job.report_id else None
+    report = state.reports.get(job.report_id) if job.report_id else None
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found.")
 
@@ -99,10 +100,10 @@ async def verify_badge(badge_id: str):
         raise HTTPException(status_code=404, detail=f"Badge '{badge_id}' not found.")
 
     # Look up the report for findings summary
-    job = _scan_jobs.get(badge.scan_id)
+    job = state.scan_jobs.get(badge.scan_id)
     report = None
     if job and job.report_id:
-        report = _reports.get(job.report_id)
+        report = state.reports.get(job.report_id)
 
     findings_summary = f"{len(report.findings)} findings" if report else "0 findings"
 
