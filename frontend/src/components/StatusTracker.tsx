@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE } from '../config';
 
 interface StatusTrackerProps {
   scanId: string;
@@ -28,7 +29,7 @@ export default function StatusTracker({ scanId }: StatusTrackerProps) {
   useEffect(() => {
     const poll = async () => {
       try {
-        const res = await fetch(`/scans/${scanId}/status`);
+        const res = await fetch(`${API_BASE}/scans/${scanId}/status`);
         if (!res.ok) { setErrorMessage(`Failed to fetch status (HTTP ${res.status})`); setStatus('Failed'); return; }
         const data: StatusResponse = await res.json();
         setStatus(data.status);

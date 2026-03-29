@@ -8,6 +8,7 @@ import TrustScoreGauge from '../components/TrustScoreGauge';
 import SubScorePanel from '../components/SubScorePanel';
 import FindingsList from '../components/FindingsList';
 import BadgePanel from '../components/BadgePanel';
+import { API_BASE } from '../config';
 
 function Spinner() {
   return (
@@ -30,7 +31,7 @@ export default function ReportPage() {
     if (!scanId) return;
     const fetchReport = async () => {
       try {
-        const res = await fetch(`/scans/${scanId}/report`);
+        const res = await fetch(`${API_BASE}/scans/${scanId}/report`);
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           setError(data.detail || `Failed to load report (HTTP ${res.status})`);

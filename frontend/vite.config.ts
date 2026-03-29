@@ -5,9 +5,9 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/scans': 'http://localhost:8000',
-      '/badge': 'http://localhost:8000',
-      '/verify': 'http://localhost:8000',
+      '/scans': 'https://trustscore-ai-1.onrender.com',
+      '/badge': 'https://trustscore-ai-1.onrender.com',
+      '/verify': 'https://trustscore-ai-1.onrender.com',
     },
   },
   test: {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { API_BASE } from '../config';
 
 interface VerificationData {
   url: string;
@@ -28,7 +29,7 @@ export default function VerificationPage() {
     if (!badgeId) return;
     const fetch_ = async () => {
       try {
-        const res = await fetch(`/verify/${badgeId}`);
+        const res = await fetch(`${API_BASE}/verify/${badgeId}`);
         if (!res.ok) { const b = await res.json().catch(() => ({})); setError(b.detail || `Badge not found (HTTP ${res.status})`); return; }
         setData(await res.json());
       } catch { setError('Network error — could not load verification data.'); }

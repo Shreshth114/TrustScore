@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { BadgeDTO } from '../types';
+import { API_BASE } from '../config';
 
 interface BadgePanelProps {
   scanId: string;
@@ -16,7 +17,7 @@ export default function BadgePanel({ scanId }: BadgePanelProps) {
   const handleGetBadge = async () => {
     setLoading(true); setError(null);
     try {
-      const res = await fetch(`/scans/${scanId}/badge`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/scans/${scanId}/badge`, { method: 'POST' });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         setError(data.detail || `Failed to generate badge (HTTP ${res.status})`);

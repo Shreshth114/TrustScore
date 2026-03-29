@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ExampleWebsites from './ExampleWebsites';
+import { API_BASE } from '../config';
 
 interface URLInputFormProps {
   scanCount: number;
@@ -21,9 +22,12 @@ function validateURL(url: string): string | null {
 }
 
 async function submitScan(url: string, sessionToken: string) {
-  const response = await fetch('/scans', {
+  const response = await fetch(`${API_BASE}/scans`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Session-Token': sessionToken },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-session-token': sessionToken,
+    },
     body: JSON.stringify({ url }),
   });
   return response;
