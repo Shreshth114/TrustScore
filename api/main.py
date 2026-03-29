@@ -5,6 +5,7 @@ import os
 
 from api.routers.scans import router as scans_router
 from api.routers.badges import router as badges_router
+from api import db
 
 app = FastAPI(title="GRC Trust Score Platform", version="1.0.0")
 
@@ -32,9 +33,7 @@ app.mount("/static/badges", StaticFiles(directory=BADGES_DIR), name="badges")
 
 @app.on_event("startup")
 async def startup_event():
-    # In-memory state is already initialized at module level in routers
-    # This is a no-op but provides a hook for future initialization
-    pass
+    db.init_db()
 
 @app.get("/health")
 async def health():

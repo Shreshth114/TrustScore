@@ -1,6 +1,7 @@
 # Scan routes: POST /scans, GET /scans/{id}/status, GET /scans/{id}/report
 
 import dataclasses
+import json
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -8,15 +9,15 @@ from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException
 from pydantic import BaseModel
 
-from api.models import Report, ScanJob, ScanStatus, Severity
+from api.models import Report, ScanStatus, Severity
 from api.scanner.fetcher import validate_url, normalize_url
-from api import state
+from api import db
+from api import state   # kept for session_counts (rate limiting, in-memory is fine)
 
 PLATFORM_VERSION = "1.0.0"
 
 router = APIRouter()
 
-# Severity sort order for findings
 _SEVERITY_ORDER = {
     Severity.CRITICAL: 0,
     Severity.HIGH: 1,
@@ -33,8 +34,8 @@ class ScanRequest(BaseModel):
 # Background scan task
 # ---------------------------------------------------------------------------
 
-async def _run_scan_background(scan_id: str) -> None:
-    """Run the full scan pipeline for a given scan_id."""
+async def _run_scan_background(scan_id: str, url: str) -> None:
+    """Run the full scan pipeline and persist results to SQLite."""
     from api.scanner.runner import run_scan
     from api.analyzer.risk_scorer import compute_risk_score
     from api.analyzer.compliance_scorer import compute_compliance_score
@@ -42,16 +43,12 @@ async def _run_scan_background(scan_id: str) -> None:
     from api.analyzer.trust_scorer import compute_trust_score, get_score_label
     from api.ai.explainer import enrich_findings
 
-    job = state.scan_jobs.get(scan_id)
-    if job is None:
-        return
-
     try:
-        job.status = ScanStatus.SCANNING
+        db.update_status(scan_id, "scanning")
 
-        raw = await run_scan(job.url)
+        raw = await run_scan(url)
 
-        job.status = ScanStatus.ANALYZING
+        db.update_status(scan_id, "analyzing")
 
         risk_score, risk_findings = compute_risk_score(raw)
         compliance_score, compliance_findings = compute_compliance_score(raw)
@@ -68,7 +65,7 @@ async def _run_scan_background(scan_id: str) -> None:
         report = Report(
             report_id=report_id,
             scan_id=scan_id,
-            url=job.url,
+            url=url,
             scanned_at=datetime.utcnow(),
             platform_version=PLATFORM_VERSION,
             trust_score=trust_score,
@@ -79,16 +76,14 @@ async def _run_scan_background(scan_id: str) -> None:
             findings=all_findings,
         )
 
-        state.reports[report_id] = report
-        state.url_cache.set(job.url, report_id)
+        report_dict = dataclasses.asdict(report)
+        report_dict["scanned_at"] = report.scanned_at.isoformat()
 
-        job.report_id = report_id
-        job.completed_at = datetime.utcnow()
-        job.status = ScanStatus.COMPLETED
+        db.update_completed(scan_id, report_dict)
 
     except Exception as exc:
-        job.status = ScanStatus.FAILED
-        job.error_message = str(exc) if str(exc) else type(exc).__name__
+        error_msg = str(exc) if str(exc) else type(exc).__name__
+        db.update_status(scan_id, "failed", error_message=error_msg)
 
 
 # ---------------------------------------------------------------------------
@@ -101,8 +96,8 @@ async def create_scan(
     background_tasks: BackgroundTasks,
     x_session_token: Optional[str] = Header(default=None),
 ):
-    """Submit a URL for scanning. Returns 202 with scan_id, or cached report reference."""
-    # Rate limiting
+    """Submit a URL for scanning. Returns 202 with scan_id."""
+    # Rate limiting (in-memory per-process; acceptable for abuse prevention)
     if x_session_token:
         count = state.session_counts.get(x_session_token, 0)
         if count >= 10:
@@ -120,57 +115,47 @@ async def create_scan(
     # Normalize URL
     normalized = normalize_url(body.url)
 
-    # Check 24h cache
-    cached_report_id = state.url_cache.get(normalized)
-    if cached_report_id and cached_report_id in state.reports:
-        cached_report = state.reports[cached_report_id]
-        return {"scan_id": cached_report.scan_id, "status": ScanStatus.COMPLETED}
+    # Check for a recent completed scan of the same URL (24h cache via SQLite)
+    cached = db.get_scan_by_url(normalized)
+    if cached:
+        return {"scan_id": cached["scan_id"], "status": "Completed"}
 
-    # Create new ScanJob
+    # Create new scan job in SQLite
     scan_id = str(uuid.uuid4())
-    job = ScanJob(
-        scan_id=scan_id,
-        url=normalized,
-        status=ScanStatus.QUEUED,
-        created_at=datetime.utcnow(),
-    )
-    state.scan_jobs[scan_id] = job
+    db.insert_scan(scan_id, normalized)
 
-    background_tasks.add_task(_run_scan_background, scan_id)
+    background_tasks.add_task(_run_scan_background, scan_id, normalized)
 
-    return {"scan_id": scan_id, "status": ScanStatus.QUEUED}
+    return {"scan_id": scan_id, "status": "Queued"}
 
 
 @router.get("/scans/{scan_id}/status")
 async def get_scan_status(scan_id: str):
-    """Return the current ScanStatus for a scan job."""
-    job = state.scan_jobs.get(scan_id)
-    if job is None:
+    """Return the current status for a scan job."""
+    row = db.get_scan(scan_id)
+    if row is None:
         raise HTTPException(status_code=404, detail=f"Scan job '{scan_id}' not found.")
     return {
         "scan_id": scan_id,
-        "status": job.status,
-        "error_message": job.error_message,
+        "status": row["status"].capitalize(),
+        "error_message": row["error_message"],
     }
 
 
 @router.get("/scans/{scan_id}/report")
 async def get_scan_report(scan_id: str):
-    """Return the full Report for a completed scan. 404 if not found, 409 if not complete."""
-    job = state.scan_jobs.get(scan_id)
-    if job is None:
+    """Return the full report for a completed scan."""
+    row = db.get_scan(scan_id)
+    if row is None:
         raise HTTPException(status_code=404, detail=f"Scan job '{scan_id}' not found.")
 
-    if job.status != ScanStatus.COMPLETED:
+    if row["status"] != "completed":
         raise HTTPException(
             status_code=409,
-            detail=f"Report not yet available. Current status: {job.status}",
+            detail=f"Report not yet available. Current status: {row['status']}",
         )
 
-    report = state.reports.get(job.report_id) if job.report_id else None
-    if report is None:
-        raise HTTPException(status_code=404, detail="Report not found.")
+    if not row["report"]:
+        raise HTTPException(status_code=404, detail="Report data not found.")
 
-    report_dict = dataclasses.asdict(report)
-    report_dict["scanned_at"] = report.scanned_at.isoformat()
-    return report_dict
+    return json.loads(row["report"])
