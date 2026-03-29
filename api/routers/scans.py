@@ -1,7 +1,9 @@
 # Scan routes: POST /scans, GET /scans/{id}/status, GET /scans/{id}/report
 
+import asyncio
 import dataclasses
 import json
+import logging
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -13,6 +15,8 @@ from api.models import Report, ScanStatus, Severity
 from api.scanner.fetcher import validate_url, normalize_url
 from api import db
 from api import state   # kept for session_counts (rate limiting, in-memory is fine)
+
+logger = logging.getLogger(__name__)
 
 PLATFORM_VERSION = "1.0.0"
 
@@ -43,12 +47,19 @@ async def _run_scan_background(scan_id: str, url: str) -> None:
     from api.analyzer.trust_scorer import compute_trust_score, get_score_label
     from api.ai.explainer import enrich_findings
 
+    print(f"[scan:{scan_id}] Starting scan for {url}", flush=True)
+    logger.info("Starting scan %s for %s", scan_id, url)
+
     try:
-        db.update_status(scan_id, "scanning")
+        # Blocking DB write → run in thread so the event loop stays free
+        await asyncio.to_thread(db.update_status, scan_id, "scanning")
+        print(f"[scan:{scan_id}] Status → scanning", flush=True)
 
         raw = await run_scan(url)
+        print(f"[scan:{scan_id}] Scanner finished", flush=True)
 
-        db.update_status(scan_id, "analyzing")
+        await asyncio.to_thread(db.update_status, scan_id, "analyzing")
+        print(f"[scan:{scan_id}] Status → analyzing", flush=True)
 
         risk_score, risk_findings = compute_risk_score(raw)
         compliance_score, compliance_findings = compute_compliance_score(raw)
@@ -79,11 +90,15 @@ async def _run_scan_background(scan_id: str, url: str) -> None:
         report_dict = dataclasses.asdict(report)
         report_dict["scanned_at"] = report.scanned_at.isoformat()
 
-        db.update_completed(scan_id, report_dict)
+        await asyncio.to_thread(db.update_completed, scan_id, report_dict)
+        print(f"[scan:{scan_id}] Status → completed (score={trust_score})", flush=True)
+        logger.info("Scan %s completed with trust_score=%s", scan_id, trust_score)
 
     except Exception as exc:
         error_msg = str(exc) if str(exc) else type(exc).__name__
-        db.update_status(scan_id, "failed", error_message=error_msg)
+        print(f"[scan:{scan_id}] FAILED: {error_msg}", flush=True)
+        logger.exception("Scan %s failed", scan_id)
+        await asyncio.to_thread(db.update_status, scan_id, "failed", error_msg)
 
 
 # ---------------------------------------------------------------------------
@@ -123,6 +138,8 @@ async def create_scan(
     # Create new scan job in SQLite
     scan_id = str(uuid.uuid4())
     db.insert_scan(scan_id, normalized)
+    print(f"[scan:{scan_id}] Created for {normalized}", flush=True)
+    logger.info("Created scan %s for %s", scan_id, normalized)
 
     background_tasks.add_task(_run_scan_background, scan_id, normalized)
 
