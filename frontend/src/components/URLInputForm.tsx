@@ -63,7 +63,6 @@ export default function URLInputForm({
         const scanId: string = data.scan_id;
         incrementCount();
         onScanStarted(scanId);
-        // If already completed (cached), go straight to report; otherwise poll
         if (data.status === 'Completed') {
           navigate(`/report/${scanId}`);
         } else {
@@ -71,10 +70,11 @@ export default function URLInputForm({
         }
       } else {
         const data = await response.json().catch(() => ({}));
-        setServerError(data.detail || `Request failed with status ${response.status}`);
+        setServerError(data.detail || `Server error ${response.status}`);
       }
-    } catch {
-      setServerError('Network error — please check your connection and try again.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setServerError(`Could not reach the API (${msg}). Check that the backend is running.`);
     } finally {
       setIsLoading(false);
     }
