@@ -31,6 +31,19 @@ export default function ReportPage() {
     if (!scanId) return;
     const fetchReport = async () => {
       try {
+        // Check sessionStorage cache first (populated by URLInputForm after /scan)
+        const cached = sessionStorage.getItem(`grc_report_${scanId}`);
+        if (cached) {
+          const data: ReportDTO = JSON.parse(cached);
+          setReport(data);
+          if (!addedToHistory.current) {
+            addedToHistory.current = true;
+            addScan({ scanId: data.scan_id, url: data.url, trustScore: data.trust_score, scoreLabel: data.score_label, scannedAt: data.scanned_at });
+          }
+          setLoading(false);
+          return;
+        }
+        // Fallback: fetch from API (e.g. direct link or page refresh)
         const res = await fetch(`${API_BASE}/scans/${scanId}/report`);
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));

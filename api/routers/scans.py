@@ -145,6 +145,52 @@ async def create_scan(
     return {"scan_id": scan_id, "status": "Completed"}
 
 
+@router.post("/scan")
+async def scan_direct(
+    body: ScanRequest,
+    x_session_token: Optional[str] = Header(default=None),
+):
+    """Direct scan endpoint — runs the full pipeline and returns the report in one request.
+
+    This is the primary endpoint used by the deployed frontend.
+    POST /scan  →  { trust_score, governance_score, risk_score, compliance_score, findings, ... }
+    """
+    # Rate limiting
+    if x_session_token:
+        count = state.session_counts.get(x_session_token, 0)
+        if count >= 10:
+            raise HTTPException(
+                status_code=429,
+                detail="Session scan limit reached. Maximum 10 scans per session.",
+            )
+        state.session_counts[x_session_token] = count + 1
+
+    # Validate URL
+    valid, error_msg = validate_url(body.url)
+    if not valid:
+        raise HTTPException(status_code=400, detail=error_msg)
+
+    normalized = normalize_url(body.url)
+
+    # Return cached report if available
+    cached = db.get_scan_by_url(normalized)
+    if cached and cached["report"]:
+        return json.loads(cached["report"])
+
+    # Run scan and return full report
+    scan_id = str(uuid.uuid4())
+    db.insert_scan(scan_id, normalized)
+    print(f"[scan:{scan_id}] Direct scan for {normalized}", flush=True)
+
+    await _run_scan_background(scan_id, normalized)
+
+    row = db.get_scan(scan_id)
+    if not row or row["status"] != "completed" or not row["report"]:
+        raise HTTPException(status_code=500, detail="Scan failed. Check server logs.")
+
+    return json.loads(row["report"])
+
+
 @router.get("/scans/{scan_id}/status")
 async def get_scan_status(scan_id: str):
     """Return the current status for a scan job."""

@@ -9,7 +9,7 @@ from api import db
 
 app = FastAPI(title="GRC Trust Score Platform", version="1.0.0")
 
-# CORS — allow frontend origin
+# CORS — allow the deployed Vercel frontend and local dev
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -17,6 +17,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://localhost:3000",
     ],
+    allow_origin_regex=r"https://trust-score-ai.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
