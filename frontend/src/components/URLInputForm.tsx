@@ -22,7 +22,7 @@ function validateURL(url: string): string | null {
 }
 
 async function submitScan(url: string, sessionToken: string) {
-  const response = await fetch(`${API_BASE}/scan`, {
+  const response = await fetch(`${API_BASE}/scans`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -58,15 +58,17 @@ export default function URLInputForm({
     setIsLoading(true);
     try {
       const response = await submitScan(targetUrl, sessionToken);
-      if (response.ok) {
-        const report = await response.json();
-        // /scan returns the full report directly — store it and navigate
-        const scanId: string = report.scan_id;
-        // Cache the report in sessionStorage so ReportPage can read it instantly
-        sessionStorage.setItem(`grc_report_${scanId}`, JSON.stringify(report));
+      if (response.ok || response.status === 202) {
+        const data = await response.json();
+        const scanId: string = data.scan_id;
         incrementCount();
         onScanStarted(scanId);
-        navigate(`/report/${scanId}`);
+        // If already completed (cached), go straight to report; otherwise poll
+        if (data.status === 'Completed') {
+          navigate(`/report/${scanId}`);
+        } else {
+          navigate(`/scan/${scanId}`);
+        }
       } else {
         const data = await response.json().catch(() => ({}));
         setServerError(data.detail || `Request failed with status ${response.status}`);
